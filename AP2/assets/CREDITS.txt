@@ -1,0 +1,7 @@
+Planetary surface maps: Solar System Scope (INOVE), based on NASA and other imagery.
+https://www.solarsystemscope.com/textures/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Files retrieved from the Orrery mirror and renamed for use here.
+https://github.com/RTF22/Orrery/blob/master/ASSETS.md

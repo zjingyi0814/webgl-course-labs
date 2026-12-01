@@ -1,0 +1,200 @@
+import * as T from './vendor/three.module.js';
+import {courtyard} from './scene.js';
+import {pointVertex,pointFragment} from './shaders.js';
+import {view,hud,hint,section,button,select,range,check,control} from './ui.js';
+
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+view.prepend(renderer.domElement);
+const {scene,objects,glass,global,lamp}=courtyard();
+const depthCamera=new T.OrthographicCamera(-9,9,9,-9,.2,35);
+const depthMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
+const cubeTarget=new T.WebGLCubeRenderTarget(384,{type:T.HalfFloatType,magFilter:T.NearestFilter,minFilter:T.NearestFilter});
+const cubeCamera=new T.CubeCamera(.1,global.pointFar.value,cubeTarget);
+global.pointDepth.value=cubeTarget.texture;
+const cubeMaterial=new T.ShaderMaterial({vertexShader:pointVertex,fragmentShader:pointFragment,
+  uniforms:{pointPosition:global.pointPosition,pointFar:global.pointFar},side:T.DoubleSide});
+const shadowBackground=new T.Color(1,1,1);
+let depthTarget, shadowDirty=true, shadowSpan=8.4, shadowFar=35;
+function resolution(size){
+  depthTarget?.dispose();
+  depthTarget=new T.WebGLRenderTarget(size,size,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+  depthTarget.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType);
+  global.shadowMap.value=depthTarget.depthTexture;
+  global.mapSize.value=size;
+  shadowDirty=true;
+}
+resolution(1024);
+function buildShadows(){
+  const priorBackground=scene.background;
+  scene.background=shadowBackground;
+  scene.overrideMaterial=depthMaterial;
+  const glassVisibility=glass.map(mesh=>mesh.visible);
+  for(const mesh of glass)mesh.visible=false;
+  lamp.visible=false;
+  depthCamera.position.copy(global.lightDir.value).multiplyScalar(16);
+  depthCamera.lookAt(0,.5,0);
+  Object.assign(depthCamera,{left:-shadowSpan,right:shadowSpan,top:shadowSpan,bottom:-shadowSpan,far:shadowFar});
+  depthCamera.updateProjectionMatrix();
+  depthCamera.updateMatrixWorld();
+  global.lightMatrix.value.multiplyMatrices(depthCamera.projectionMatrix,depthCamera.matrixWorldInverse);
+  renderer.setRenderTarget(depthTarget);
+  renderer.render(scene,depthCamera);
+  renderer.setRenderTarget(null);
+  if(global.pointShadows.value){
+    scene.overrideMaterial=cubeMaterial;
+    cubeCamera.position.copy(global.pointPosition.value);
+    cubeCamera.update(renderer,scene);
+  }
+  scene.overrideMaterial=null;
+  scene.background=priorBackground;
+  glass.forEach((mesh,i)=>mesh.visible=glassVisibility[i]);
+  lamp.visible=true;
+  shadowDirty=false;
+}
+
+const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(-.35,1.15,-.8);
+const raycaster=new T.Raycaster();
+let theta=.32, elevation=.51, distance=18, compare='none', active=objects[0], highlighted=false;
+const component=global.components.value;
+const renderState={width:0,height:0,queued:false};
+function compareFov(aspect){
+  // Keep both copies of the exhibits in frame on narrow viewports.
+  return T.MathUtils.radToDeg(2*Math.atan(Math.max(.32,.35/aspect)));
+}
+function draw(){
+  renderState.queued=false;
+  const w=view.clientWidth,h=view.clientHeight;
+  if(w!==renderState.width||h!==renderState.height) {
+    renderer.setSize(w,h,false);renderState.width=w;renderState.height=h;
+  }
+  camera.position.set(distance*Math.cos(elevation)*Math.sin(theta),distance*Math.sin(elevation),
+    distance*Math.cos(elevation)*Math.cos(theta)).add(target);
+  camera.lookAt(target);
+  if(shadowDirty)buildShadows();
+  global.blinn.value=global.toon.value=false;
+  if(compare==='none'){
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  } else {
+    const half=Math.floor(w/2);
+    camera.aspect=half/h;
+    camera.fov=compareFov(camera.aspect);camera.updateProjectionMatrix();
+    renderer.setScissorTest(true);
+    renderer.setViewport(0,0,half,h);renderer.setScissor(0,0,half,h);
+    renderer.render(scene,camera);
+    global.blinn.value=compare==='blinn';
+    global.toon.value=compare==='toon';
+    renderer.setViewport(half,0,w-half,h);renderer.setScissor(half,0,w-half,h);
+    renderer.render(scene,camera);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0,0,w,h);
+    camera.fov=36;
+  }
+  hud.textContent='Phong';
+  if(compare!=='none'){
+    const right=document.createElement('span');
+    right.textContent=compare==='blinn'?'Blinn–Phong':'卡通着色';
+    right.style.cssText='position:absolute;left:50%';
+    hud.append(right);
+  }
+}
+function requestDraw(){
+  if(!renderState.queued){renderState.queued=true;requestAnimationFrame(draw);}
+}
+new ResizeObserver(requestDraw).observe(view);
+
+section('光照组合');
+const channels=['环境光','漫反射','镜面反射'].map((label,i)=>check(label,true,v=>{
+  component.setComponent(i,Number(v));requestDraw();
+}));
+function preset(index){
+  channels.forEach(({set},i)=>{
+    const enabled=index===3||index===i;
+    set(enabled);component.setComponent(i,Number(enabled));
+  });
+  requestDraw();
+}
+['只看环境','只看漫反射','只看镜面','全部开启'].forEach((label,i)=>button(label,()=>preset(i)));
+section('物体材质');
+function update(key,v){
+  const {params,u}=active.userData;
+  params[key]=v;
+  if(key==='color')u.albedo.value.set(v);
+  else u[key].value=v;
+  requestDraw();
+}
+const selectObject=select('物体',objects.map((mesh,i)=>[i,mesh.userData.name]),i=>choose(objects[i]));
+const controls={
+  color:control('漫反射颜色','color',active.userData.params.color,v=>update('color',v)),
+  ambient:range('环境强度',.28,0,1.5,.01,v=>update('ambient',v)),
+  specular:range('镜面强度',.58,0,2,.01,v=>update('specular',v)),
+  exponent:range('高光指数',32,1,160,1,v=>update('exponent',v)),
+  mapped:check('使用法线贴图',false,v=>update('mapped',v))
+};
+function choose(mesh){
+  active.userData.u.selection.value=0;
+  active=mesh;highlighted=true;active.userData.u.selection.value=1;
+  selectObject.value=objects.indexOf(mesh);
+  for(const [key,{set}] of Object.entries(controls))set(mesh.userData.params[key]);
+  hint.textContent='已选中 '+mesh.userData.name+' · 当前调节仅作用于此物体';
+  requestDraw();
+}
+section('阴影与着色');
+select('对比模式',[['none','单视图'],['blinn','Phong / Blinn–Phong'],['toon','Phong / 卡通']],v=>{compare=v;requestDraw();});
+select('方向阴影尺寸',[[256,'256²'],[512,'512²'],[1024,'1024²'],[2048,'2048²']],v=>{resolution(Number(v));requestDraw();}).value='1024';
+range('阴影相机范围',8.4,3,18,.1,v=>{shadowSpan=v;shadowDirty=true;requestDraw();});
+range('阴影相机远面',35,8,48,.5,v=>{shadowFar=v;shadowDirty=true;requestDraw();});
+range('深度偏移',.0015,0,.025,.0005,v=>{global.bias.value=v;requestDraw();});
+check('方向光 PCF',true,v=>{global.soft.value=v;requestDraw();});
+check('点光源阴影',true,v=>{global.pointShadows.value=v;shadowDirty=true;requestDraw();});
+range('点光水平位置',2.2,-6,6,.1,v=>{
+  global.pointPosition.value.x=v;lamp.position.x=v;shadowDirty=true;requestDraw();
+});
+check('显示透明玻璃',true,v=>{
+  for(const mesh of glass)mesh.visible=v;
+  requestDraw();
+});
+button('复位相机',()=>{theta=.32;elevation=.51;distance=18;requestDraw();});
+const mouse=renderer.domElement;
+let drag;
+mouse.addEventListener('pointerdown',e=>{
+  if(e.button!==0||drag)return;
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0};
+  mouse.setPointerCapture(e.pointerId);
+});
+mouse.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  drag.travel+=Math.hypot(dx,dy);
+  drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.travel>4){
+    theta-=dx*.007;elevation=T.MathUtils.clamp(elevation+dy*.006,.06,1.44);requestDraw();
+  }
+});
+mouse.addEventListener('pointerup',e=>{
+  if(drag?.id!==e.pointerId || drag.travel>4)return;
+  const r=mouse.getBoundingClientRect(), x=e.clientX-r.left;
+  let local=x/r.width;
+  if(compare!=='none'){
+    const half=Math.floor(r.width/2);
+    local=x<half?x/half:(x-half)/(r.width-half);
+    camera.fov=compareFov(camera.aspect);camera.updateProjectionMatrix();
+  }
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(new T.Vector2(2*local-1,1-2*(e.clientY-r.top)/r.height),camera);
+  camera.fov=36;
+  const surfaces=scene.children.filter(mesh=>mesh.visible&&mesh.isMesh);
+  const mesh=raycaster.intersectObjects(surfaces,false)[0]?.object;
+  if(objects.includes(mesh))choose(mesh);
+  else if(highlighted){active.userData.u.selection.value=0;highlighted=false;hint.textContent=initialHint;requestDraw();}
+});
+mouse.addEventListener('lostpointercapture',()=>drag=undefined);
+mouse.addEventListener('wheel',e=>{
+  e.preventDefault();distance=T.MathUtils.clamp(distance*Math.exp(e.deltaY*.001),6,32);requestDraw();
+},{passive:false});
+const initialHint='单击物体调材质 · 拖拽旋转 · 滚轮缩放';
+hint.textContent=initialHint;
+// Redraw after late image uploads, including cached images.
+T.DefaultLoadingManager.onLoad=requestDraw;
+requestDraw();
