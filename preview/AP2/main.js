@@ -156,13 +156,9 @@ const nodes = planets.map(data => {
   return {...data,meanAnomaly:data.offset,orbit,center,axis,spin,tag,worldCenter:new T.Vector3()};
 });
 const earth = nodes[2];
-const earthAxis = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,-1,0),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:0x7fe5ff}));
-earth.axis.add(earthAxis);
 const lunarPlane = new T.Group(), moon = new T.Group();
 earth.center.add(lunarPlane); lunarPlane.add(moon);
 moon.matrixAutoUpdate = false;
-const lunarLine = circle(MOON_DISTANCE,'#b8bebf');
-lunarPlane.add(lunarLine);
 moon.add(surface('moon',MOON_RADIUS,'#a8a6a2',earthCenter,earth.radius));
 const rotX = new T.Matrix4(), rotY = new T.Matrix4(), translation = new T.Matrix4();
 const worldTag = new T.Vector3(), targetAttitude = new T.Quaternion();
@@ -196,7 +192,7 @@ section('天体运动');
 range('公转速度',1,0,6,.05,v => revolution=v);
 range('自转速度',1,0,6,.05,v => rotation=v);
 range('地轴倾角',23.5,0,90,.1,v => tilt=v);
-check('显示轨道线',true,v => {lines.visible=v;lunarLine.visible=v;});
+check('显示轨道线',true,v => {lines.visible=v;});
 check('按实际周期比',false,v=>truePeriod=v);
 section('食现象');
 const modeSelect = select('演示视点',[['system','太阳系全景'],['earth','地月局部'],['solar','日食 · 地球受影'],['lunar','月食 · 月球受影']],setMode);
@@ -225,7 +221,7 @@ renderer.domElement.addEventListener('wheel',e=>{
 },{passive:false});
 const modeHints={
   system:'拖拽轨迹球 · 滚轮缩放 · O 切换投影 · 空格暂停',
-  earth:'青线标示地轴。月球轨道倾角为 5.14°。',
+  earth:'地月近景 · 月球轨道相对黄道倾斜 5.14°。',
   solar:'太阳 → 月球 → 地球 · 调节相位偏移，观察本影和半影迁移。',
   lunar:'太阳 → 地球 → 月球 · 月面变暗，偏离对准位置后恢复受光。'
 };
