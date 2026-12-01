@@ -1,5 +1,5 @@
-// Intersect the viewing ray with padded spheres and keep the camera on the
-// target side of the first obstruction whenever there is room.
+// Only correct a camera position that actually lands inside a padded sphere.
+// An obstruction elsewhere along the ray is ordinary scene occlusion.
 export function clearCameraDistance(target, direction, wanted, minimum, bodies, padding) {
   const intervals = [];
   for (const {center, radius} of bodies) {
@@ -15,14 +15,18 @@ export function clearCameraDistance(target, direction, wanted, minimum, bodies, 
     const exit = along + half;
     if (exit > minimum) intervals.push({entry, exit});
   }
+  const distance = Math.max(wanted, minimum);
   intervals.sort((a, b) => a.entry - b.entry);
-  let distance = Math.max(wanted, minimum);
-  for (const {entry, exit} of intervals) {
+  for (let i = 0; i < intervals.length; i++) {
+    const entry = intervals[i].entry;
+    let exit = intervals[i].exit;
+    while (i + 1 < intervals.length && intervals[i + 1].entry <= exit) {
+      exit = Math.max(exit, intervals[++i].exit);
+    }
     if (entry >= distance) break;
-    if (exit <= minimum) continue;
-    if (entry >= minimum) return entry;
-    if (distance < exit) distance = exit;
-    minimum = Math.max(minimum, exit);
+    if (distance < exit) {
+      return entry >= minimum && distance - entry <= exit - distance ? entry : exit;
+    }
   }
   return distance;
 }

@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {planets,SUN_RADIUS,MOON_RADIUS,MOON_DISTANCE,MOON_INCLINATION} from './bodies.js';
 import {positionOnOrbit,coveredFraction,occultationGLSL,SOLAR_OCCLUSION_RADIUS} from './orbital.js';
-import {clearCameraDistance} from './camera-clearance.js';
+import {clearCameraDistance} from './camera-clearance.js?v=2';
 import {trackball} from './trackball.js?v=2';
 import {view,hint,section,note,button,select,range,check,setHud,setMetrics,revealScene} from './ui.js?v=2';
 
@@ -323,17 +323,17 @@ function animate(now){
   eyeDirection.set(0,0,1).applyQuaternion(attitude).normalize();
   const focusRadius=tracked?.radius??(mode==='lunar'?MOON_RADIUS:earth.radius);
   const minimum=mode==='system'&&!tracked?5:focusRadius+.31;
-  const clearanceDistance=clearCameraDistance(pivot,eyeDirection,distance,minimum,cameraSolids,.30);
-  const framingDistance=projection==='perspective'?clearanceDistance:distance;
-  const vertical=framingDistance*Math.tan(T.MathUtils.degToRad(fov/2));
+  const isPerspective=projection==='perspective';
+  const visibleDistance=isPerspective?clearCameraDistance(pivot,eyeDirection,distance,minimum,cameraSolids,.30):distance;
+  const vertical=visibleDistance*Math.tan(T.MathUtils.degToRad(fov/2));
   if(w!==width||h!==height){renderer.setSize(w,h,false);width=w;height=h;}
   perspective.aspect=w/h;perspective.fov=fov;perspective.updateProjectionMatrix();
   Object.assign(ortho,{left:-vertical*w/h,right:vertical*w/h,top:vertical,bottom:-vertical});
   ortho.updateProjectionMatrix();
-  const camera=projection==='perspective'?perspective:ortho;
+  const camera=isPerspective?perspective:ortho;
   // Moving the orthographic camera back does not change image scale.
   camera.position.copy(pivot).addScaledVector(eyeDirection,
-    projection==='perspective'?clearanceDistance:orthographicEyeDistance);
+    isPerspective?visibleDistance:orthographicEyeDistance);
   camera.quaternion.copy(attitude);camera.updateMatrixWorld();
   renderer.render(scene,camera);
   revealScene();
