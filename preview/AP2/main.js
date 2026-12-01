@@ -22,18 +22,19 @@ let truePeriod = false, eclipseOffset = 0, tracked = null;
 const from = new T.Quaternion();
 const sphere = new T.SphereGeometry(1,56,36);
 const load = new T.TextureLoader();
+const textureCount=planets.length+2;
+const anisotropy=renderer.capabilities.getMaxAnisotropy();
+let decodedTextures=0, failedTextures=0;
 const earthCenter = new T.Vector3(), moonCenter = new T.Vector3();
 let width=0,height=0;
 
-function bodyTexture(name) {
-  const map = load.load('assets/' + name + '.jpg');
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return map;
-}
-function surface(name,radius,blocker,blockRadius,emission = false) {
+function surface(name,radius,fallbackColor,blocker,blockRadius,emission = false) {
+  const uniforms={
+    surfaceMap:{value:null}, textureReady:{value:false}, baseColor:{value:new T.Color(fallbackColor)},
+    blocker:{value:blocker}, blockRadius:{value:blockRadius}, emission:{value:emission}
+  };
   const mesh = new T.Mesh(sphere, new T.ShaderMaterial({
-    uniforms:{surfaceMap:{value:bodyTexture(name)},blocker:{value:blocker},blockRadius:{value:blockRadius},emission:{value:emission}},
+    uniforms,
     vertexShader:`
       varying vec2 coords; varying vec3 world; varying vec3 normalWorld;
       void main(){
@@ -43,10 +44,11 @@ function surface(name,radius,blocker,blockRadius,emission = false) {
       }`,
     fragmentShader:`
       uniform sampler2D surfaceMap; uniform vec3 blocker; uniform float blockRadius; uniform bool emission;
+      uniform bool textureReady; uniform vec3 baseColor;
       varying vec2 coords; varying vec3 world; varying vec3 normalWorld;
       ${occultationGLSL}
       void main(){
-        vec3 albedo=texture2D(surfaceMap,coords).rgb;
+        vec3 albedo=textureReady?texture2D(surfaceMap,coords).rgb:baseColor;
         vec3 light=normalize(-world);
         vec3 n=normalize(normalWorld);
         float shadow=1.-occultation(-world,blocker-world,blockRadius);
@@ -58,6 +60,13 @@ function surface(name,radius,blocker,blockRadius,emission = false) {
       }`
   }));
   mesh.scale.setScalar(radius);
+  load.load('assets/'+name+'.jpg',map=>{
+    map.colorSpace=T.SRGBColorSpace;
+    map.anisotropy=anisotropy;
+    uniforms.surfaceMap.value=map;
+    uniforms.textureReady.value=true;
+    decodedTextures++;
+  },undefined,()=>failedTextures++);
   return mesh;
 }
 function circle(radius,color,eccentricity=0) {
@@ -100,7 +109,7 @@ for (let i = 0; i < 24; i++) {
 }
 lines.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(gridPoints),
   new T.LineBasicMaterial({color:0x47617d,transparent:true,opacity:.65})));
-const sun = surface('sun',SUN_RADIUS,new T.Vector3(),0,true);
+const sun = surface('sun',SUN_RADIUS,'#ffb753',new T.Vector3(),0,true);
 scene.add(sun);
 const coronaCanvas=document.createElement('canvas');
 coronaCanvas.width=coronaCanvas.height=256;
@@ -122,7 +131,7 @@ const nodes = planets.map(data => {
   scene.add(orbit);
   orbit.add(center); center.position.x = semiMajor;
   center.add(axis); axis.add(spin);
-  const mesh = surface(name,radius,moonCenter,name==='earth'?MOON_RADIUS:0);
+  const mesh = surface(name,radius,color,moonCenter,name==='earth'?MOON_RADIUS:0);
   spin.add(mesh);
   const line = circle(semiMajor,color,eccentricity);
   lines.add(line);
@@ -152,7 +161,7 @@ earth.center.add(lunarPlane); lunarPlane.add(moon);
 moon.matrixAutoUpdate = false;
 const lunarLine = circle(MOON_DISTANCE,'#b8bebf');
 lunarPlane.add(lunarLine);
-moon.add(surface('moon',MOON_RADIUS,earthCenter,earth.radius));
+moon.add(surface('moon',MOON_RADIUS,'#a8a6a2',earthCenter,earth.radius));
 const rotX = new T.Matrix4(), rotY = new T.Matrix4(), translation = new T.Matrix4();
 const worldTag = new T.Vector3(), targetAttitude = new T.Quaternion();
 const tempCam = new T.PerspectiveCamera();
@@ -295,7 +304,10 @@ function animate(now){
     node.tag.style.left=(worldTag.x*.5+.5)*w+10+'px';
     node.tag.style.top=(.5-worldTag.y*.5)*h-15+'px';
   }
-  setHud([projection==='perspective'?'透视投影':'正交投影',paused?'暂停':tour?'自动漫游':tracked?'跟踪 '+tracked.label:'手动观察']);
+  const status=[projection==='perspective'?'透视投影':'正交投影',paused?'暂停':tour?'自动漫游':tracked?'跟踪 '+tracked.label:'手动观察'];
+  if(decodedTextures+failedTextures<textureCount)status.push('纹理 '+(decodedTextures+failedTextures)+' / '+textureCount);
+  else if(failedTextures)status.push(failedTextures+' 张纹理未加载');
+  setHud(status);
   if(now>=nextMetrics){updateMetrics(eclipse);nextMetrics=now+100;}
   if(hint.textContent!==modeHints[mode]) hint.textContent=modeHints[mode];
   tourButton.setAttribute('aria-pressed',tour);pauseButton.setAttribute('aria-pressed',paused);
