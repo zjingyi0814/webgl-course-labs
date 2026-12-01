@@ -1,37 +1,47 @@
 import * as T from './vendor/three.module.js';
-import {vertex,fragment} from './shaders.js';
+import {vertex,fragment} from './shaders.js?v=2';
 
-export function courtyard() {
+export function courtyard(onAssetReady) {
   const scene=new T.Scene();
   scene.background=new T.Color('#182333');
   const textureLoader=new T.TextureLoader();
   function tile(file,srgb=true) {
-    const texture=textureLoader.load('assets/'+file+'.jpg');
+    const ready={value:false};
+    const texture=textureLoader.load('assets/'+file+'.jpg',()=>{
+      ready.value=true;
+      onAssetReady();
+    });
     texture.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
     texture.wrapS=texture.wrapT=T.RepeatWrapping;
     texture.anisotropy=8;
-    return texture;
+    return {texture,ready};
   }
   const stone=tile('stone'), normal=tile('normal',false), paving=tile('paving'), plaster=tile('plaster');
-  const env=new T.CubeTextureLoader().setPath('assets/').load(['px','nx','py','ny','pz','nz'].map(n=>n+'.jpg'));
+  const environmentReady={value:false};
+  const env=new T.CubeTextureLoader().setPath('assets/').load(['px','nx','py','ny','pz','nz'].map(n=>n+'.jpg'),()=>{
+    environmentReady.value=true;
+    onAssetReady();
+  });
   env.colorSpace=T.SRGBColorSpace;
   const global={
     lightDir:{value:new T.Vector3(-4,8,5).normalize()},
     pointPosition:{value:new T.Vector3(2.2,3.4,1.2)},
     components:{value:new T.Vector3(1,1,1)}, blinn:{value:false}, toon:{value:false},
     debugMode:{value:0}, directionalStrength:{value:1.12}, pointStrength:{value:2.8},
-    soft:{value:true}, pointShadows:{value:true}, environmentMap:{value:env},
+    soft:{value:true}, pointShadows:{value:true}, environmentMap:{value:env},environmentReady,
     lightMatrix:{value:new T.Matrix4()},mapSize:{value:1024},bias:{value:.0015},
     pointFar:{value:24},shadowMap:{value:null},pointDepth:{value:null}
   };
   const objects=[], glass=[];
   function add(name,geometry,xyz,color,settings={}) {
     const {bitmap=false,mapped=false,reflectivity=0,opacity=1,pickable=true,sheen=.58,gloss=32}=settings;
+    const surfaceMap=bitmap===true||!bitmap?stone:bitmap;
     const params={color,ambient:.28,specular:sheen,exponent:gloss,mapped};
     const u={...global,albedo:{value:new T.Color(color)},ambient:{value:params.ambient},specular:{value:params.specular},
       exponent:{value:params.exponent},textured:{value:Boolean(bitmap)},mapped:{value:mapped},
-      bitmap:{value:bitmap===true||!bitmap?stone:bitmap},
-      normalBitmap:{value:normal},reflectivity:{value:reflectivity},opacityValue:{value:opacity},selection:{value:0}};
+      bitmap:{value:surfaceMap.texture},bitmapReady:surfaceMap.ready,
+      normalBitmap:{value:normal.texture},normalReady:normal.ready,
+      reflectivity:{value:reflectivity},opacityValue:{value:opacity},selection:{value:0}};
     const mesh=new T.Mesh(geometry,new T.ShaderMaterial({
       uniforms:u,vertexShader:vertex,fragmentShader:fragment,transparent:opacity<1,depthWrite:opacity===1,
       side:opacity<1?T.DoubleSide:T.FrontSide

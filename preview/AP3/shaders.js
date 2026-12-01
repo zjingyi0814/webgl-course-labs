@@ -18,13 +18,14 @@ uniform float ambient, specular, exponent, reflectivity, opacityValue, selection
 uniform float directionalStrength,pointStrength;
 uniform int debugMode;
 uniform bool textured, mapped, blinn, toon, soft, pointShadows;
+uniform bool bitmapReady, normalReady, environmentReady;
 uniform sampler2D bitmap, normalBitmap, shadowMap;
 uniform samplerCube environmentMap, pointDepth;
 uniform mat4 lightMatrix;
 uniform float mapSize, bias, pointFar;
 vec3 surfaceNormal(){
   vec3 n=normalize(normalWorld)*(gl_FrontFacing?1.:-1.);
-  if(!mapped)return n;
+  if(!mapped||!normalReady)return n;
   vec3 px=dFdx(world), py=dFdy(world);
   vec2 dx=dFdx(coords), dy=dFdy(coords);
   vec3 t=cross(py,n)*dx.x+cross(n,px)*dy.x;
@@ -56,7 +57,7 @@ vec3 direct(vec3 base,vec3 n,vec3 v,vec3 l){
 }
 void main(){
   vec3 n=surfaceNormal(), v=normalize(cameraPosition-world);
-  vec3 base=albedo*(textured?texture2D(bitmap,coords).rgb:vec3(1.));
+  vec3 base=albedo*(textured&&bitmapReady?texture2D(bitmap,coords).rgb:vec3(1.));
   vec3 toPoint=pointPosition-world;
   float dist=length(toPoint), pointVisibility=1.;
   if(pointShadows)pointVisibility=step(dist-.045,textureCube(pointDepth,-toPoint).r*pointFar);
@@ -79,7 +80,9 @@ void main(){
   reflected.x=-reflected.x;
   float fresnel=pow(1.-max(0.,dot(n,v)),5.);
   float reflectWeight=opacityValue<1.?mix(.28,1.65,fresnel):.84;
-  color+=components.z*reflectivity*reflectWeight*textureCube(environmentMap,reflected).rgb;
+  vec3 reflectedColor=environmentReady?textureCube(environmentMap,reflected).rgb:
+    mix(vec3(.065,.084,.11),vec3(.34,.41,.54),clamp(reflected.y*.5+.5,0.,1.));
+  color+=components.z*reflectivity*reflectWeight*reflectedColor;
   float rim=pow(1.-max(0.,dot(n,v)),2.);
   color+=selection*vec3(.07,.85,.58)*(.08+rim*.8);
   gl_FragColor=vec4(color,opacityValue<1.?mix(opacityValue*.71,.78,fresnel):1.);

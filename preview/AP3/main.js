@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.js';
-import {courtyard} from './scene.js';
-import {pointVertex,pointFragment,depthFragment} from './shaders.js';
+import {courtyard} from './scene.js?v=2';
+import {pointVertex,pointFragment,depthFragment} from './shaders.js?v=2';
 import {view,hint,section,note,button,select,range,check,control,setHud,setMetrics,enableTabs} from './ui.js';
 
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 view.prepend(renderer.domElement);
-const {scene,objects,glass,global,lamp}=courtyard();
+const {scene,objects,glass,global,lamp}=courtyard(requestDraw);
 const depthCamera=new T.OrthographicCamera(-9,9,9,-9,.2,35);
 const depthMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
 const cubeTarget=new T.WebGLCubeRenderTarget(384,{type:T.HalfFloatType,magFilter:T.NearestFilter,minFilter:T.NearestFilter});
@@ -250,6 +250,4 @@ mouse.addEventListener('wheel',e=>{
 },{passive:false});
 const initialHint='单击物体调材质 · 拖拽旋转 · 滚轮缩放';
 hint.textContent=initialHint;
-// Redraw after late image uploads, including cached images.
-T.DefaultLoadingManager.onLoad=requestDraw;
 requestDraw();

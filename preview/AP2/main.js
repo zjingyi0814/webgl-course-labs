@@ -25,10 +25,30 @@ const from = new T.Quaternion();
 const sphere = new T.SphereGeometry(1,56,36);
 const load = new T.TextureLoader();
 const textureCount=planets.length+2;
-const anisotropy=renderer.capabilities.getMaxAnisotropy();
+const anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 let decodedTextures=0, failedTextures=0;
+const pendingUploads=[];
+let uploadScheduled=false;
 const earthCenter = new T.Vector3(), moonCenter = new T.Vector3();
 let width=0,height=0;
+
+function scheduleTextureUpload(){
+  if(uploadScheduled||pendingUploads.length===0)return;
+  uploadScheduled=true;
+  setTimeout(()=>{
+    const upload=()=>{
+      const {map,uniforms}=pendingUploads.shift();
+      renderer.initTexture(map);
+      uniforms.surfaceMap.value=map;
+      uniforms.textureReady.value=true;
+      decodedTextures++;
+      uploadScheduled=false;
+      scheduleTextureUpload();
+    };
+    if('requestIdleCallback' in window)window.requestIdleCallback(upload,{timeout:300});
+    else requestAnimationFrame(upload);
+  },72);
+}
 
 function surface(name,radius,fallbackColor,blocker,blockRadius,emission = false) {
   const uniforms={
@@ -62,12 +82,18 @@ function surface(name,radius,fallbackColor,blocker,blockRadius,emission = false)
       }`
   }));
   mesh.scale.setScalar(radius);
-  load.load('assets/'+name+'.jpg',map=>{
+  load.load('assets/'+name+'.jpg?v=2',async map=>{
     map.colorSpace=T.SRGBColorSpace;
     map.anisotropy=anisotropy;
-    uniforms.surfaceMap.value=map;
-    uniforms.textureReady.value=true;
-    decodedTextures++;
+    try {
+      if(map.image.decode)await map.image.decode();
+    } catch {
+      failedTextures++;
+      map.dispose();
+      return;
+    }
+    pendingUploads.push({map,uniforms});
+    scheduleTextureUpload();
   },undefined,()=>failedTextures++);
   return mesh;
 }
