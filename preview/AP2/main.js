@@ -27,6 +27,7 @@ const load = new T.TextureLoader();
 const textureCount=planets.length+2;
 const anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 let decodedTextures=0, failedTextures=0;
+let sunThumbnailSettled=false;
 const pendingUploads=[];
 let uploadScheduled=false;
 const earthCenter = new T.Vector3(), moonCenter = new T.Vector3();
@@ -39,8 +40,10 @@ function scheduleTextureUpload(){
     const upload=()=>{
       const {map,uniforms}=pendingUploads.shift();
       renderer.initTexture(map);
+      const previous=uniforms.surfaceMap.value;
       uniforms.surfaceMap.value=map;
       uniforms.textureReady.value=true;
+      previous?.dispose();
       decodedTextures++;
       uploadScheduled=false;
       scheduleTextureUpload();
@@ -76,12 +79,23 @@ function surface(name,radius,fallbackColor,blocker,blockRadius,emission = false)
         float shadow=1.-occultation(-world,blocker-world,blockRadius);
         float diffuse=max(0.,dot(n,light));
         float rim=pow(1.-max(0.,dot(n,normalize(cameraPosition-world))),3.8);
-        vec3 color=emission?albedo*1.4:albedo*(.095+1.42*diffuse*shadow)+albedo*.12*rim;
+        vec3 color=emission?min(albedo*1.15,vec3(1.,.66,.24)):albedo*(.095+1.42*diffuse*shadow)+albedo*.12*rim;
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`
   }));
   mesh.scale.setScalar(radius);
+  if(emission){
+    const preview=document.querySelector('#sun-preview')?.textContent.trim();
+    if(!preview)sunThumbnailSettled=true;
+    else load.load('data:image/jpeg;base64,'+preview,map=>{
+      sunThumbnailSettled=true;
+      if(uniforms.textureReady.value){map.dispose();return;}
+      map.colorSpace=T.SRGBColorSpace;
+      uniforms.surfaceMap.value=map;
+      uniforms.textureReady.value=true;
+    },undefined,()=>{sunThumbnailSettled=true;});
+  }
   load.load('assets/'+name+'.jpg?v=2',async map=>{
     map.colorSpace=T.SRGBColorSpace;
     map.anisotropy=anisotropy;
@@ -137,7 +151,7 @@ for (let i = 0; i < 24; i++) {
 }
 lines.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(gridPoints),
   new T.LineBasicMaterial({color:0x47617d,transparent:true,opacity:.65})));
-const sun = surface('sun',SUN_RADIUS,'#ffb753',new T.Vector3(),0,true);
+const sun = surface('sun',SUN_RADIUS,'#ef852a',new T.Vector3(),0,true);
 scene.add(sun);
 const coronaCanvas=document.createElement('canvas');
 coronaCanvas.width=coronaCanvas.height=256;
@@ -336,7 +350,7 @@ function animate(now){
     isPerspective?visibleDistance:orthographicEyeDistance);
   camera.quaternion.copy(attitude);camera.updateMatrixWorld();
   renderer.render(scene,camera);
-  revealScene();
+  if(sunThumbnailSettled||sun.material.uniforms.textureReady.value)revealScene();
   for(const node of nodes){
     node.center.getWorldPosition(worldTag).project(camera);
     node.tag.hidden=mode!=='system'||Boolean(tracked)||worldTag.z>1||Math.abs(worldTag.x)>.95||Math.abs(worldTag.y)>.92;
