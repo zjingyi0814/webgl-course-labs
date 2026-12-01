@@ -92,6 +92,12 @@ export function setHud(labels, split = false) {
 }
 
 const metrics = document.querySelector('#metrics');
+const bootCover=document.querySelector('#boot-cover');
+export function revealScene() {
+  if(!bootCover||bootCover.hidden)return;
+  bootCover.hidden=true;
+  view.setAttribute('aria-busy','false');
+}
 const entries = [];
 export function setMetrics(rows) {
   rows.forEach(([label, value], i) => {

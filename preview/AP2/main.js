@@ -1,9 +1,9 @@
-import * as T from './vendor/three.module.js';
+import * as T from './vendor/three.module.min.js';
 import {planets,SUN_RADIUS,MOON_RADIUS,MOON_DISTANCE,MOON_INCLINATION} from './bodies.js';
 import {positionOnOrbit,coveredFraction,occultationGLSL,SOLAR_OCCLUSION_RADIUS} from './orbital.js';
 import {clearCameraDistance} from './camera-clearance.js';
-import {trackball} from './trackball.js';
-import {view,hint,section,note,button,select,range,check,setHud,setMetrics} from './ui.js';
+import {trackball} from './trackball.js?v=2';
+import {view,hint,section,note,button,select,range,check,setHud,setMetrics,revealScene} from './ui.js?v=2';
 
 const renderer = new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
@@ -336,6 +336,7 @@ function animate(now){
     projection==='perspective'?clearanceDistance:orthographicEyeDistance);
   camera.quaternion.copy(attitude);camera.updateMatrixWorld();
   renderer.render(scene,camera);
+  revealScene();
   for(const node of nodes){
     node.center.getWorldPosition(worldTag).project(camera);
     node.tag.hidden=mode!=='system'||Boolean(tracked)||worldTag.z>1||Math.abs(worldTag.x)>.95||Math.abs(worldTag.y)>.92;

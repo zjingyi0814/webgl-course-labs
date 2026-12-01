@@ -18,7 +18,7 @@ uniform float ambient, specular, exponent, reflectivity, opacityValue, selection
 uniform float directionalStrength,pointStrength;
 uniform int debugMode;
 uniform bool textured, mapped, blinn, toon, soft, pointShadows;
-uniform bool bitmapReady, normalReady, environmentReady;
+uniform bool bitmapReady, normalReady, environmentReady, shadowReady;
 uniform sampler2D bitmap, normalBitmap, shadowMap;
 uniform samplerCube environmentMap, pointDepth;
 uniform mat4 lightMatrix;
@@ -60,8 +60,8 @@ void main(){
   vec3 base=albedo*(textured&&bitmapReady?texture2D(bitmap,coords).rgb:vec3(1.));
   vec3 toPoint=pointPosition-world;
   float dist=length(toPoint), pointVisibility=1.;
-  if(pointShadows)pointVisibility=step(dist-.045,textureCube(pointDepth,-toPoint).r*pointFar);
-  float directional=directionalVisibility(normalize(normalWorld));
+  if(shadowReady&&pointShadows)pointVisibility=step(dist-.045,textureCube(pointDepth,-toPoint).r*pointFar);
+  float directional=shadowReady?directionalVisibility(normalize(normalWorld)):1.;
   if(debugMode>0){
     vec3 data=n*.5+.5;
     if(debugMode==2) data=vec3(1.-directional, .38*directional, 1.-pointVisibility);

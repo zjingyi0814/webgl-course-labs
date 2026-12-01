@@ -1,5 +1,5 @@
-import * as T from './vendor/three.module.js';
-import {vertex,fragment} from './shaders.js?v=2';
+import * as T from './vendor/three.module.min.js';
+import {vertex,fragment} from './shaders.js?v=3';
 
 export function courtyard(onAssetReady) {
   const scene=new T.Scene();
@@ -28,7 +28,7 @@ export function courtyard(onAssetReady) {
     pointPosition:{value:new T.Vector3(2.2,3.4,1.2)},
     components:{value:new T.Vector3(1,1,1)}, blinn:{value:false}, toon:{value:false},
     debugMode:{value:0}, directionalStrength:{value:1.12}, pointStrength:{value:2.8},
-    soft:{value:true}, pointShadows:{value:true}, environmentMap:{value:env},environmentReady,
+    soft:{value:true}, pointShadows:{value:true},shadowReady:{value:false}, environmentMap:{value:env},environmentReady,
     lightMatrix:{value:new T.Matrix4()},mapSize:{value:1024},bias:{value:.0015},
     pointFar:{value:24},shadowMap:{value:null},pointDepth:{value:null}
   };

@@ -1,4 +1,4 @@
-import * as T from './vendor/three.module.js';
+import * as T from './vendor/three.module.min.js';
 
 export function trackball(canvas, start, turn) {
   let anchor, pointer;

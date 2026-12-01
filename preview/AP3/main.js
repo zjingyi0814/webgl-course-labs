@@ -1,7 +1,7 @@
-import * as T from './vendor/three.module.js';
-import {courtyard} from './scene.js?v=2';
-import {pointVertex,pointFragment,depthFragment} from './shaders.js?v=2';
-import {view,hint,section,note,button,select,range,check,control,setHud,setMetrics,enableTabs} from './ui.js';
+import * as T from './vendor/three.module.min.js';
+import {courtyard} from './scene.js?v=3';
+import {pointVertex,pointFragment,depthFragment} from './shaders.js?v=3';
+import {view,hint,section,note,button,select,range,check,control,setHud,setMetrics,enableTabs,revealScene} from './ui.js?v=2';
 
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
@@ -67,6 +67,7 @@ function buildShadows(){
   glass.forEach((mesh,i)=>mesh.visible=glassVisibility[i]);
   lamp.visible=true;
   shadowDirty=false;
+  global.shadowReady.value=true;
 }
 
 const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(-.3,1.04,-.65);
@@ -75,7 +76,7 @@ const defaultCamera={theta:.28,elevation:.58,distance:19.5};
 let {theta,elevation,distance}=defaultCamera;
 let compare='none', diagnostic='surface', active=objects[0], highlighted=false;
 const component=global.components.value;
-const renderState={width:0,height:0,queued:false};
+const renderState={width:0,height:0,queued:false,shadowPassEnabled:false,firstFrame:false};
 const diagnosticLabels={surface:'Phong',normals:'世界空间法线',visibility:'阴影遮挡分布',uv:'UV 棋盘',depth:'方向光深度附件'};
 function compareFov(aspect){
   // Keep both copies of the exhibits in frame on narrow viewports.
@@ -90,7 +91,7 @@ function draw(){
   camera.position.set(distance*Math.cos(elevation)*Math.sin(theta),distance*Math.sin(elevation),
     distance*Math.cos(elevation)*Math.cos(theta)).add(target);
   camera.lookAt(target);
-  if(shadowDirty)buildShadows();
+  if(shadowDirty&&(renderState.shadowPassEnabled||diagnostic==='depth'))buildShadows();
   global.blinn.value=global.toon.value=false;
   const showDepth=diagnostic==='depth';
   if(showDepth){
@@ -115,6 +116,18 @@ function draw(){
     camera.fov=36;
   }
   legend.hidden=!showDepth;
+  if(!renderState.firstFrame){
+    renderState.firstFrame=true;
+    revealScene();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const enableShadows=()=>{
+        renderState.shadowPassEnabled=true;
+        requestDraw();
+      };
+      if('requestIdleCallback' in window)window.requestIdleCallback(enableShadows,{timeout:240});
+      else enableShadows();
+    }));
+  }
   const hintText=showDepth?'第一遍渲染写入的实际深度纹理 · 伪彩映射':
     highlighted?'已选中 '+active.userData.name+' · 当前调节仅作用于此物体':initialHint;
   if(hint.textContent!==hintText)hint.textContent=hintText;
