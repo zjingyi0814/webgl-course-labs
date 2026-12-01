@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c0e13"><title>轨道力学可视化 · AP2</title><link rel="stylesheet" href="style.css"></head>
+<body data-project="AP2">
+  <header class="masthead"><div class="mast-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i></span><span>图形学实验台</span></div>
+    <span class="module"><b>AP2</b><span>Orbital mechanics</span></span>
+  </div></header>
+  <main class="workspace">
+    <div class="intro"><h1>轨道力学可视化</h1><p>层级变换、相机投影与日月食观测。</p></div>
+    <div class="layout">
+      <div class="display">
+        <section id="view" aria-label="三维场景" tabindex="0">
+          <div id="hud"></div><div id="hint" aria-live="polite"></div>
+        </section>
+        <dl id="metrics" aria-label="场景数据"></dl>
+      </div>
+      <aside class="inspector" aria-label="参数面板">
+        <div class="inspector-head"><h2>观测参数</h2><span>INSPECTOR</span></div>
+        <div id="controls"></div>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="main.js"></script>
+</body></html>
