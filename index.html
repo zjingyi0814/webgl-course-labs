@@ -1,12 +1,26 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WebGL 图形学实验</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图形学实验台</title>
 <style>
-:root{color-scheme:dark;font:17px/1.6 system-ui,sans-serif;background:#101721;color:#eaf0f5}
-main{width:min(90%,700px);margin:12vh auto}h1{font-size:2.6rem;margin:0 0 1.2rem}a{display:block;padding:1.4rem;margin:1rem 0;border:1px solid #4a7180;border-radius:.6rem;background:#192b36;color:#a3dacd;text-decoration:none}a:hover,a:focus-visible{background:#284955}span{display:block;color:#eaf0f5}
-</style>
-<main><h1>WebGL 图形学实验</h1>
-<a href="./AP2/">AP2 · 太阳系观测台<span>层级变换、双投影、日食与月食</span></a>
-<a href="./AP3/">AP3 · 庭院光照实验室<span>Phong 光照、法线贴图、透明混合与阴影</span></a>
-<a href="./AP2/assets/CREDITS.txt">AP2 天体纹理来源与许可</a></main>
-</html>
+:root{color-scheme:dark;font:15px/1.6 system-ui,sans-serif;background:#0b0e14;color:#edf0f7}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 48% 0,#1a2333,transparent 670px);min-height:100dvh}
+main{width:min(1200px,92%);margin:auto;padding:9vh 0 6vh}header{margin-bottom:26px}header p{margin:0;color:#aebad0;font-size:13px}h1{font-size:clamp(37px,6vw,70px);margin:0;font-weight:650;letter-spacing:-.047em}
+section{display:grid;grid-template-columns:1fr 1fr;gap:15px}.card{display:block;overflow:hidden;border:1px solid #313c4e;color:#edf0f7;background:#121925;border-radius:14px;text-decoration:none;transition:border-color .2s,transform .2s}
+.card:hover,.card:focus-visible{border-color:var(--accent);transform:translateY(-3px);outline:none}
+.card img{width:100%;height:auto;aspect-ratio:1.62;object-fit:cover;display:block;background:#0d1522}
+.copy{padding:18px 20px 22px}strong{font:12px Consolas,monospace;color:var(--accent)}h2{font-size:clamp(21px,3vw,30px);margin:5px 0 4px;font-weight:620}.copy p{margin:0;color:#aebad0;font-size:13px}
+@media(max-width:660px){section{grid-template-columns:1fr}main{padding-top:5vh}}
+</style></head>
+<body><main>
+  <header><p>项目演示</p><h1>图形学实验台</h1></header>
+  <section aria-label="选择实验">
+    <a class="card" style="--accent:#dfba7d" href="./AP2/">
+      <img src="./preview/AP2.webp" alt="太阳系全景、八条轨道与土星环">
+      <div class="copy"><strong>AP2 · ORBITAL MECHANICS</strong><h2>轨道力学可视化</h2><p>椭圆轨道、天体跟踪与日月食遮光率。</p></div>
+    </a>
+    <a class="card" style="--accent:#a4bbff" href="./AP3/">
+      <img src="./preview/AP3.webp" alt="放有陶瓷、玻璃、金属与砖块展品的光照庭院">
+      <div class="copy"><strong>AP3 · SURFACE RENDERING</strong><h2>光照与材质实验</h2><p>并排着色比较、法线与阴影诊断。</p></div>
+    </a>
+  </section>
+</main></body></html>

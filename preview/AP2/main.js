@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {planets,SUN_RADIUS,MOON_RADIUS,MOON_DISTANCE,MOON_INCLINATION} from './bodies.js';
 import {positionOnOrbit,coveredFraction,occultationGLSL,SOLAR_OCCLUSION_RADIUS} from './orbital.js';
 import {clearCameraDistance} from './camera-clearance.js?v=2';
+import {mat4,rotate,translate,mult,flatten} from './Common/MV.js';
 import {trackball} from './trackball.js?v=2';
 import {view,hint,section,note,button,select,range,check,setHud,setMetrics,revealScene} from './ui.js?v=2';
 
@@ -200,7 +201,9 @@ const lunarPlane = new T.Group(), moon = new T.Group();
 earth.center.add(lunarPlane); lunarPlane.add(moon);
 moon.matrixAutoUpdate = false;
 moon.add(surface('moon',MOON_RADIUS,'#a8a6a2',earthCenter,earth.radius));
-const rotX = new T.Matrix4(), rotY = new T.Matrix4(), translation = new T.Matrix4();
+const lunarInclination = flatten(rotate(MOON_INCLINATION,[1,0,0]));
+const alignedLunarPlane = flatten(mat4());
+const lunarTranslation = translate(MOON_DISTANCE,0,0);
 const worldTag = new T.Vector3(), targetAttitude = new T.Quaternion();
 const eyeDirection = new T.Vector3();
 const cameraSolids = [
@@ -236,7 +239,7 @@ check('显示轨道线',true,v => {lines.visible=v;});
 check('按实际周期比',false,v=>truePeriod=v);
 section('食现象');
 const modeSelect = select('演示视点',[['system','太阳系全景'],['earth','地月局部'],['solar','日食 · 地球受影'],['lunar','月食 · 月球受影']],setMode);
-const eclipseControl=range('月球相位偏移',0,-30,30,1,v=>eclipseOffset=v);
+const eclipseControl=range('月球相位偏移',0,-45,45,1,v=>eclipseOffset=v);
 eclipseControl.input.disabled=true;
 note('角度从中心食开始计量 · 0° 对准');
 function resume(){
@@ -251,9 +254,15 @@ function setMode(value){
     tempCam.lookAt(0,0,0); attitude.copy(tempCam.quaternion);}
 }
 document.addEventListener('keydown',e=>{
-  if(e.repeat || /INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
-  if(e.code==='Space'){e.preventDefault();paused=!paused;}
-  if(e.code==='KeyO'){projection=projection==='perspective'?'orthographic':'perspective';projectionSelect.value=projection;}
+  if(e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyO'){
+    e.preventDefault();
+    projection=projection==='perspective'?'orthographic':'perspective';
+    projectionSelect.value=projection;
+  }
+  if(e.code==='Space'&&!/INPUT|SELECT|BUTTON/.test(e.target.tagName)){
+    e.preventDefault();paused=!paused;
+  }
 });
 trackball(renderer.domElement,()=>{tour=false;},q=>attitude.multiply(q).normalize());
 renderer.domElement.addEventListener('wheel',e=>{
@@ -308,13 +317,11 @@ function animate(now){
   sun.rotation.y=spinTime*.16;
   belt.rotation.y=orbitTime*.07;
   const moonAngle=eclipse?(mode==='solar'?Math.PI:0)+T.MathUtils.degToRad(eclipseOffset):orbitTime*1.35+1;
-  rotX.makeRotationX(eclipse?0:T.MathUtils.degToRad(MOON_INCLINATION));
-  rotY.makeRotationY(moonAngle);
-  translation.makeTranslation(MOON_DISTANCE,0,0);
   lunarPlane.matrixAutoUpdate=false;
-  lunarPlane.matrix.copy(rotX);
+  lunarPlane.matrix.fromArray(eclipse?alignedLunarPlane:lunarInclination);
   lunarPlane.matrixWorldNeedsUpdate=true;
-  moon.matrix.copy(rotY).multiply(translation);
+  const lunarRotation=rotate(T.MathUtils.radToDeg(moonAngle),[0,1,0]);
+  moon.matrix.fromArray(flatten(mult(lunarRotation,lunarTranslation)));
   moon.matrixWorldNeedsUpdate=true;
   scene.updateMatrixWorld(true);
   for(const node of nodes)node.center.getWorldPosition(node.worldCenter);

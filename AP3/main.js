@@ -1,12 +1,13 @@
-import * as T from './vendor/three.module.js';
-import {courtyard} from './scene.js';
-import {pointVertex,pointFragment} from './shaders.js';
-import {view,hud,hint,section,button,select,range,check,control} from './ui.js';
+import * as T from './vendor/three.module.min.js';
+import {courtyard} from './scene.js?v=3';
+import {pointVertex,pointFragment,depthFragment} from './shaders.js?v=3';
+import {createPicker} from './picking.js';
+import {view,hint,section,note,button,select,range,check,control,setHud,setMetrics,enableTabs,revealScene} from './ui.js?v=2';
 
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 view.prepend(renderer.domElement);
-const {scene,objects,glass,global,lamp}=courtyard();
+const {scene,objects,glass,global,lamp}=courtyard(requestDraw);
 const depthCamera=new T.OrthographicCamera(-9,9,9,-9,.2,35);
 const depthMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
 const cubeTarget=new T.WebGLCubeRenderTarget(384,{type:T.HalfFloatType,magFilter:T.NearestFilter,minFilter:T.NearestFilter});
@@ -15,6 +16,22 @@ global.pointDepth.value=cubeTarget.texture;
 const cubeMaterial=new T.ShaderMaterial({vertexShader:pointVertex,fragmentShader:pointFragment,
   uniforms:{pointPosition:global.pointPosition,pointFar:global.pointFar},side:T.DoubleSide});
 const shadowBackground=new T.Color(1,1,1);
+const lightTarget=new T.Vector3(0,.5,0);
+const depthPreview=new T.Scene();
+const depthPreviewCamera=new T.Camera();
+const depthPreviewMaterial=new T.ShaderMaterial({
+  uniforms:{depthMap:global.shadowMap,viewportSize:{value:new T.Vector2()}},
+  vertexShader:'varying vec2 coords; void main(){ coords=uv; gl_Position=vec4(position.xy,0.,1.); }',
+  fragmentShader:depthFragment,depthTest:false,depthWrite:false
+});
+const depthQuad=new T.Mesh(new T.PlaneGeometry(2,2),depthPreviewMaterial);
+depthQuad.frustumCulled=false;
+depthPreview.add(depthQuad);
+const legend=document.createElement('aside');
+legend.className='legend';
+legend.innerHTML='<p>光源空间深度</p><div></div><span>0.18 ─── 0.75</span>';
+legend.hidden=true;
+view.append(legend);
 let depthTarget, shadowDirty=true, shadowSpan=8.4, shadowFar=35;
 function resolution(size){
   depthTarget?.dispose();
@@ -32,8 +49,8 @@ function buildShadows(){
   const glassVisibility=glass.map(mesh=>mesh.visible);
   for(const mesh of glass)mesh.visible=false;
   lamp.visible=false;
-  depthCamera.position.copy(global.lightDir.value).multiplyScalar(16);
-  depthCamera.lookAt(0,.5,0);
+  depthCamera.position.copy(global.lightDir.value).multiplyScalar(16).add(lightTarget);
+  depthCamera.lookAt(lightTarget);
   Object.assign(depthCamera,{left:-shadowSpan,right:shadowSpan,top:shadowSpan,bottom:-shadowSpan,far:shadowFar});
   depthCamera.updateProjectionMatrix();
   depthCamera.updateMatrixWorld();
@@ -51,13 +68,17 @@ function buildShadows(){
   glass.forEach((mesh,i)=>mesh.visible=glassVisibility[i]);
   lamp.visible=true;
   shadowDirty=false;
+  global.shadowReady.value=true;
 }
 
-const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(-.35,1.15,-.8);
-const raycaster=new T.Raycaster();
-let theta=.32, elevation=.51, distance=18, compare='none', active=objects[0], highlighted=false;
+const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(-.3,1.04,-.65);
+const pick=createPicker();
+const defaultCamera={theta:.28,elevation:.58,distance:19.5};
+let {theta,elevation,distance}=defaultCamera;
+let compare='none', diagnostic='surface', active=objects[0], highlighted=false;
 const component=global.components.value;
-const renderState={width:0,height:0,queued:false};
+const renderState={width:0,height:0,queued:false,shadowPassEnabled:false,firstFrame:false};
+const diagnosticLabels={surface:'Phong',normals:'世界空间法线',visibility:'阴影遮挡分布',uv:'UV 棋盘',depth:'方向光深度附件'};
 function compareFov(aspect){
   // Keep both copies of the exhibits in frame on narrow viewports.
   return T.MathUtils.radToDeg(2*Math.atan(Math.max(.32,.35/aspect)));
@@ -71,9 +92,13 @@ function draw(){
   camera.position.set(distance*Math.cos(elevation)*Math.sin(theta),distance*Math.sin(elevation),
     distance*Math.cos(elevation)*Math.cos(theta)).add(target);
   camera.lookAt(target);
-  if(shadowDirty)buildShadows();
+  if(shadowDirty&&(renderState.shadowPassEnabled||diagnostic==='depth'))buildShadows();
   global.blinn.value=global.toon.value=false;
-  if(compare==='none'){
+  const showDepth=diagnostic==='depth';
+  if(showDepth){
+    depthPreviewMaterial.uniforms.viewportSize.value.set(w,h);
+    renderer.render(depthPreview,depthPreviewCamera);
+  } else if(compare==='none'){
     camera.aspect=w/h;camera.updateProjectionMatrix();
     renderer.render(scene,camera);
   } else {
@@ -91,31 +116,62 @@ function draw(){
     renderer.setViewport(0,0,w,h);
     camera.fov=36;
   }
-  hud.textContent='Phong';
-  if(compare!=='none'){
-    const right=document.createElement('span');
-    right.textContent=compare==='blinn'?'Blinn–Phong':'卡通着色';
-    right.style.cssText='position:absolute;left:50%';
-    hud.append(right);
+  legend.hidden=!showDepth;
+  if(!renderState.firstFrame){
+    renderState.firstFrame=true;
+    revealScene();
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const enableShadows=()=>{
+        renderState.shadowPassEnabled=true;
+        requestDraw();
+      };
+      if('requestIdleCallback' in window)window.requestIdleCallback(enableShadows,{timeout:240});
+      else enableShadows();
+    }));
   }
+  const hintText=showDepth?'第一遍渲染写入的实际深度纹理 · 伪彩映射':
+    highlighted?'已选中 '+active.userData.name+' · 当前调节仅作用于此物体':initialHint;
+  if(hint.textContent!==hintText)hint.textContent=hintText;
+  setHud(compare==='none'?[diagnosticLabels[diagnostic]]:['Phong',compare==='blinn'?'Blinn–Phong':'卡通着色'],compare!=='none');
+  setMetrics([['光照分量',String(component.x+component.y+component.z)+' / 3'],
+    ['方向深度图',global.mapSize.value+' × '+global.mapSize.value],['深度图采样间距',(2*shadowSpan/global.mapSize.value).toFixed(4)+' u'],
+    ['点光深度图',global.pointShadows.value?'6 × 384²':'关闭']]);
 }
 function requestDraw(){
   if(!renderState.queued){renderState.queued=true;requestAnimationFrame(draw);}
 }
 new ResizeObserver(requestDraw).observe(view);
 
-section('光照组合');
+section('光照分量');
 const channels=['环境光','漫反射','镜面反射'].map((label,i)=>check(label,true,v=>{
   component.setComponent(i,Number(v));requestDraw();
 }));
+const presets=[];
 function preset(index){
   channels.forEach(({set},i)=>{
     const enabled=index===3||index===i;
     set(enabled);component.setComponent(i,Number(enabled));
   });
+  presets.forEach((item,i)=>item.setAttribute('aria-pressed',String(i===index)));
   requestDraw();
 }
-['只看环境','只看漫反射','只看镜面','全部开启'].forEach((label,i)=>button(label,()=>preset(i)));
+['只看环境','只看漫反射','只看镜面','全部开启'].forEach((label,i)=>presets.push(button(label,()=>preset(i))));
+const comparisonControl=select('对比模式',[['none','单视图'],['blinn','Phong / Blinn–Phong'],['toon','Phong / 卡通']],v=>{
+  compare=v;
+  if(v!=='none'){diagnostic='surface'; diagnosticControl.value='surface';global.debugMode.value=0;}
+  requestDraw();
+});
+const diagnosticControl=select('诊断视图',Object.entries(diagnosticLabels),v=>{
+  diagnostic=v;
+  compare='none';
+  comparisonControl.value='none';
+  global.debugMode.value={normals:1,visibility:2,uv:3}[v]??0;
+  requestDraw();
+});
+note('诊断视图可直接查看方向光 FBO、世界法线或阴影遮挡。');
+range('方向光强度',1.12,0,2.2,.01,v=>{global.directionalStrength.value=v;requestDraw();});
+range('点光强度',2.8,0,6,.1,v=>{global.pointStrength.value=v;requestDraw();});
+button('复位相机',()=>{({theta,elevation,distance}=defaultCamera);requestDraw();});
 section('物体材质');
 function update(key,v){
   const {params,u}=active.userData;
@@ -137,17 +193,22 @@ function choose(mesh){
   active=mesh;highlighted=true;active.userData.u.selection.value=1;
   selectObject.value=objects.indexOf(mesh);
   for(const [key,{set}] of Object.entries(controls))set(mesh.userData.params[key]);
+  showSection(1);
   hint.textContent='已选中 '+mesh.userData.name+' · 当前调节仅作用于此物体';
   requestDraw();
 }
-section('阴影与着色');
-select('对比模式',[['none','单视图'],['blinn','Phong / Blinn–Phong'],['toon','Phong / 卡通']],v=>{compare=v;requestDraw();});
+section('阴影采样');
 select('方向阴影尺寸',[[256,'256²'],[512,'512²'],[1024,'1024²'],[2048,'2048²']],v=>{resolution(Number(v));requestDraw();}).value='1024';
 range('阴影相机范围',8.4,3,18,.1,v=>{shadowSpan=v;shadowDirty=true;requestDraw();});
 range('阴影相机远面',35,8,48,.5,v=>{shadowFar=v;shadowDirty=true;requestDraw();});
 range('深度偏移',.0015,0,.025,.0005,v=>{global.bias.value=v;requestDraw();});
 check('方向光 PCF',true,v=>{global.soft.value=v;requestDraw();});
 check('点光源阴影',true,v=>{global.pointShadows.value=v;shadowDirty=true;requestDraw();});
+range('方向光方位',-39,-180,180,1,v=>{
+  const angle=T.MathUtils.degToRad(v);
+  global.lightDir.value.set(Math.sin(angle)*Math.hypot(4,5),8,Math.cos(angle)*Math.hypot(4,5)).normalize();
+  shadowDirty=true;requestDraw();
+});
 range('点光水平位置',2.2,-6,6,.1,v=>{
   global.pointPosition.value.x=v;lamp.position.x=v;shadowDirty=true;requestDraw();
 });
@@ -155,7 +216,15 @@ check('显示透明玻璃',true,v=>{
   for(const mesh of glass)mesh.visible=v;
   requestDraw();
 });
-button('复位相机',()=>{theta=.32;elevation=.51;distance=18;requestDraw();});
+note('遮挡视图以红色指示方向光遮挡，蓝色指示点光遮挡；紫色代表叠加。');
+const showSection=enableTabs(['光照','材质','阴影']);
+presets[3].setAttribute('aria-pressed','true');
+function syncPresets(){
+  const states=[component.x,component.y,component.z];
+  const sum=states.reduce((a,b)=>a+b,0);
+  presets.forEach((item,i)=>item.setAttribute('aria-pressed',String(i===3?sum===3:sum===1&&states[i]===1)));
+}
+channels.forEach(({input})=>input.addEventListener('input',syncPresets));
 const mouse=renderer.domElement;
 let drag;
 mouse.addEventListener('pointerdown',e=>{
@@ -173,7 +242,7 @@ mouse.addEventListener('pointermove',e=>{
   }
 });
 mouse.addEventListener('pointerup',e=>{
-  if(drag?.id!==e.pointerId || drag.travel>4)return;
+  if(drag?.id!==e.pointerId || drag.travel>4 || diagnostic==='depth')return;
   const r=mouse.getBoundingClientRect(), x=e.clientX-r.left;
   let local=x/r.width;
   if(compare!=='none'){
@@ -182,10 +251,8 @@ mouse.addEventListener('pointerup',e=>{
     camera.fov=compareFov(camera.aspect);camera.updateProjectionMatrix();
   }
   camera.updateMatrixWorld();
-  raycaster.setFromCamera(new T.Vector2(2*local-1,1-2*(e.clientY-r.top)/r.height),camera);
+  const mesh=pick(camera,2*local-1,1-2*(e.clientY-r.top)/r.height,scene.children);
   camera.fov=36;
-  const surfaces=scene.children.filter(mesh=>mesh.visible&&mesh.isMesh);
-  const mesh=raycaster.intersectObjects(surfaces,false)[0]?.object;
   if(objects.includes(mesh))choose(mesh);
   else if(highlighted){active.userData.u.selection.value=0;highlighted=false;hint.textContent=initialHint;requestDraw();}
 });
@@ -195,6 +262,4 @@ mouse.addEventListener('wheel',e=>{
 },{passive:false});
 const initialHint='单击物体调材质 · 拖拽旋转 · 滚轮缩放';
 hint.textContent=initialHint;
-// Redraw after late image uploads, including cached images.
-T.DefaultLoadingManager.onLoad=requestDraw;
 requestDraw();

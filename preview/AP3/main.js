@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {courtyard} from './scene.js?v=3';
 import {pointVertex,pointFragment,depthFragment} from './shaders.js?v=3';
+import {createPicker} from './picking.js';
 import {view,hint,section,note,button,select,range,check,control,setHud,setMetrics,enableTabs,revealScene} from './ui.js?v=2';
 
 const renderer=new T.WebGLRenderer({antialias:true});
@@ -71,7 +72,7 @@ function buildShadows(){
 }
 
 const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(-.3,1.04,-.65);
-const raycaster=new T.Raycaster();
+const pick=createPicker();
 const defaultCamera={theta:.28,elevation:.58,distance:19.5};
 let {theta,elevation,distance}=defaultCamera;
 let compare='none', diagnostic='surface', active=objects[0], highlighted=false;
@@ -250,10 +251,8 @@ mouse.addEventListener('pointerup',e=>{
     camera.fov=compareFov(camera.aspect);camera.updateProjectionMatrix();
   }
   camera.updateMatrixWorld();
-  raycaster.setFromCamera(new T.Vector2(2*local-1,1-2*(e.clientY-r.top)/r.height),camera);
+  const mesh=pick(camera,2*local-1,1-2*(e.clientY-r.top)/r.height,scene.children);
   camera.fov=36;
-  const surfaces=scene.children.filter(mesh=>mesh.visible&&mesh.isMesh);
-  const mesh=raycaster.intersectObjects(surfaces,false)[0]?.object;
   if(objects.includes(mesh))choose(mesh);
   else if(highlighted){active.userData.u.selection.value=0;highlighted=false;hint.textContent=initialHint;requestDraw();}
 });
