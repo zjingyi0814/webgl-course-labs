@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {planets,SUN_RADIUS,MOON_RADIUS,MOON_DISTANCE,MOON_INCLINATION} from './bodies.js';
 import {positionOnOrbit,coveredFraction,occultationGLSL,SOLAR_OCCLUSION_RADIUS} from './orbital.js';
+import {clearCameraDistance} from './camera-clearance.js';
 import {trackball} from './trackball.js';
 import {view,hint,section,note,button,select,range,check,setHud,setMetrics} from './ui.js';
 
@@ -10,7 +11,8 @@ view.prepend(renderer.domElement);
 const scene = new T.Scene();
 scene.background = new T.Color('#080e1b');
 const perspective = new T.PerspectiveCamera(37,.9,.05,250);
-const ortho = new T.OrthographicCamera(-1,1,1,-1,.05,250);
+const ortho = new T.OrthographicCamera(-1,1,1,-1,.05,360);
+const orthographicEyeDistance = 165;
 const pivot = new T.Vector3(), attitude = new T.Quaternion();
 const initialEye = new T.Vector3(0,.88,1).normalize();
 const up = new T.Vector3(0,1,0);
@@ -151,7 +153,7 @@ const nodes = planets.map(data => {
   tag.textContent=label;
   tag.className='planet-tag';
   view.append(tag);
-  return {...data,meanAnomaly:data.offset,orbit,center,axis,spin,tag};
+  return {...data,meanAnomaly:data.offset,orbit,center,axis,spin,tag,worldCenter:new T.Vector3()};
 });
 const earth = nodes[2];
 const earthAxis = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(0,-1,0),new T.Vector3(0,1,0)]),new T.LineBasicMaterial({color:0x7fe5ff}));
@@ -164,6 +166,12 @@ lunarPlane.add(lunarLine);
 moon.add(surface('moon',MOON_RADIUS,'#a8a6a2',earthCenter,earth.radius));
 const rotX = new T.Matrix4(), rotY = new T.Matrix4(), translation = new T.Matrix4();
 const worldTag = new T.Vector3(), targetAttitude = new T.Quaternion();
+const eyeDirection = new T.Vector3();
+const cameraSolids = [
+  {center:new T.Vector3(),radius:SUN_RADIUS},
+  ...nodes.map(node=>({center:node.worldCenter,radius:node.radius})),
+  {center:moonCenter,radius:MOON_RADIUS}
+];
 const tempCam = new T.PerspectiveCamera();
 const referencePoint = new T.Vector3(), towardsSun = new T.Vector3(), towardsOccluder = new T.Vector3();
 
@@ -273,11 +281,12 @@ function animate(now){
   moon.matrix.copy(rotY).multiply(translation);
   moon.matrixWorldNeedsUpdate=true;
   scene.updateMatrixWorld(true);
+  for(const node of nodes)node.center.getWorldPosition(node.worldCenter);
   earth.center.getWorldPosition(earthCenter);moon.getWorldPosition(moonCenter);
   if(mode==='earth'||mode==='solar') pivot.copy(earthCenter);
   if(mode==='lunar') pivot.copy(moonCenter);
   if(mode==='system'){
-    if(tracked)tracked.center.getWorldPosition(pivot);
+    if(tracked)pivot.copy(tracked.worldCenter);
     else pivot.set(0,0,0);
   }
   if(tour){
@@ -289,13 +298,20 @@ function animate(now){
   }
   const w=view.clientWidth,h=view.clientHeight;
   const fov=37*Math.max(1,Math.min(1.4,1.1/(w/h)));
-  const vertical=distance*Math.tan(T.MathUtils.degToRad(fov/2));
+  eyeDirection.set(0,0,1).applyQuaternion(attitude).normalize();
+  const focusRadius=tracked?.radius??(mode==='lunar'?MOON_RADIUS:earth.radius);
+  const minimum=mode==='system'&&!tracked?5:focusRadius+.31;
+  const clearanceDistance=clearCameraDistance(pivot,eyeDirection,distance,minimum,cameraSolids,.30);
+  const framingDistance=projection==='perspective'?clearanceDistance:distance;
+  const vertical=framingDistance*Math.tan(T.MathUtils.degToRad(fov/2));
   if(w!==width||h!==height){renderer.setSize(w,h,false);width=w;height=h;}
   perspective.aspect=w/h;perspective.fov=fov;perspective.updateProjectionMatrix();
   Object.assign(ortho,{left:-vertical*w/h,right:vertical*w/h,top:vertical,bottom:-vertical});
   ortho.updateProjectionMatrix();
   const camera=projection==='perspective'?perspective:ortho;
-  camera.position.set(0,0,distance).applyQuaternion(attitude).add(pivot);
+  // Moving the orthographic camera back does not change image scale.
+  camera.position.copy(pivot).addScaledVector(eyeDirection,
+    projection==='perspective'?clearanceDistance:orthographicEyeDistance);
   camera.quaternion.copy(attitude);camera.updateMatrixWorld();
   renderer.render(scene,camera);
   for(const node of nodes){
