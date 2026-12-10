@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {studio} from './scene.js?v=5';
+import {studio} from './scene.js?v=6';
 import {pointVertex,pointFragment,depthFragment} from './shaders.js?v=5';
 import {createPicker} from './picking.js';
 import {view,hint,section,note,button,select,range,check,control,setHud,setMetrics,enableTabs,revealScene} from './ui.js?v=2';
@@ -7,7 +7,7 @@ import {view,hint,section,note,button,select,range,check,control,setHud,setMetri
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 view.prepend(renderer.domElement);
-const {scene,objects,glass,global,lamp,probes}=studio(()=>{captureDirty=true;requestDraw();});
+const {scene,objects,glass,global,lamp,probes}=studio(renderer,()=>{captureDirty=true;requestDraw();});
 const depthCamera=new T.OrthographicCamera(-9,9,9,-9,.2,35);
 const depthMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
 const cubeTarget=new T.WebGLCubeRenderTarget(384,{type:T.HalfFloatType,magFilter:T.NearestFilter,minFilter:T.NearestFilter});
@@ -102,9 +102,9 @@ function captureStudio(){
   captureDirty=false;
 }
 
-const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(-.18,1.50,0);
+const camera=new T.PerspectiveCamera(36,1,.1,80), target=new T.Vector3(.13,1.50,0);
 const pick=createPicker();
-const defaultCamera={theta:.20,elevation:.29,distance:12.5};
+const defaultCamera={theta:.025,elevation:.29,distance:13.0};
 let {theta,elevation,distance}=defaultCamera;
 let compare='none', diagnostic='surface', active=objects[0], highlighted=false;
 const component=global.components.value;
@@ -315,6 +315,11 @@ mouse.addEventListener('wheel',e=>{
   e.preventDefault();distance=T.MathUtils.clamp(distance*Math.exp(e.deltaY*.001),6,32);requestDraw();
 },{passive:false});
 const initialHint='单击选材质 · 拖拽旋转 · 滚轮缩放';
+renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  shadowDirty=true;
+  captureDirty=true;
+  requestDraw();
+});
 orientLight();
 hint.textContent=initialHint;
 requestDraw();

@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0c0e13"><link rel="icon" href="data:,"><title>光照与材质实验 · AP3</title>
 <link rel="stylesheet" href="style.css?v=5">
-<link rel="modulepreload" href="main.js?v=5">
+<link rel="modulepreload" href="main.js?v=6">
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="modulepreload" href="vendor/three.core.min.js"></head>
 <body data-project="AP3">
@@ -30,7 +30,7 @@
   </main>
   
   <script type="module">
-    import('./main.js?v=5').catch(error => {
+    import('./main.js?v=6').catch(error => {
       document.querySelector('#view').setAttribute('aria-busy','false');
       document.querySelector('#boot-status').textContent = '3D 场景未能启动，请刷新或检查浏览器的 WebGL 设置。';
       console.error(error);

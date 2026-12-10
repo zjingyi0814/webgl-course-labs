@@ -1,9 +1,52 @@
 import * as T from './vendor/three.module.min.js';
 import {vertex,fragment} from './shaders.js?v=5';
 
-export function studio(onAssetReady) {
+// The two travertine samples share this exact WebGL texture as their bitmap sampler.
+function loadStoneBitmap(renderer, onAssetReady) {
+  const gl = renderer.getContext();
+  // r179 binds sourceTexture directly for textures marked as external.
+  const texture = new T.Texture();
+  texture.isExternalTexture = true;
+  texture.sourceTexture = null;
+  texture.colorSpace = T.SRGBColorSpace;
+  const ready = {value: false};
+  const image = new Image();
+  function upload() {
+    if (ready.value || !image.naturalWidth || gl.isContextLost()) return;
+    const previousTexture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const previousFlip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+    const handle = gl.createTexture();
+    if (!handle) throw new Error('无法创建洞石纹理');
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, handle);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    } finally {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, previousFlip);
+      gl.bindTexture(gl.TEXTURE_2D, previousTexture);
+    }
+    texture.sourceTexture = handle;
+    ready.value = true;
+    onAssetReady();
+  }
+  image.onload = upload;
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    ready.value = false;
+    texture.sourceTexture = null;
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', upload);
+  image.src = 'assets/stone.jpg';
+  return {texture, ready};
+}
+
+export function studio(renderer, onAssetReady) {
   const scene=new T.Scene();
-  scene.background=new T.Color('#4d4945');
+  scene.background=new T.Color('#9da69f');
   const textureLoader=new T.TextureLoader();
   function tile(file,srgb=true) {
     const ready={value:false};
@@ -16,7 +59,7 @@ export function studio(onAssetReady) {
     texture.anisotropy=8;
     return {texture,ready};
   }
-  const stone=tile('stone'), normal=tile('normal',false), paving=tile('paving'), plaster=tile('plaster');
+  const stone=loadStoneBitmap(renderer,onAssetReady), normal=tile('normal',false), paving=tile('paving'), plaster=tile('plaster');
   const environmentReady={value:false};
   const env=new T.CubeTextureLoader().setPath('assets/').load(['px','nx','py','ny','pz','nz'].map(n=>n+'.jpg'),()=>{
     environmentReady.value=true;
@@ -67,12 +110,37 @@ export function studio(onAssetReady) {
     mesh.translate(0,-h/2+b,0);
     return mesh;
   };
-  const ground = new T.PlaneGeometry(140, 140);
-  const floorUV = ground.attributes.uv;
-  for (let i=0; i<floorUV.count; i++)
-    floorUV.setXY(i, floorUV.getX(i)*22, floorUV.getY(i)*22);
-  add('摄影棚地面',ground,[0,0,0],'#a29c92',
+  // Inside faces define a cutaway room. The opening in the side wall admits the side light.
+  const left=-14, right=4.65, back=-4.15, front=16, ceiling=7.8;
+  const ground=new T.PlaneGeometry(right-left,front-back);
+  const floorUV=ground.attributes.uv;
+  for(let i=0;i<floorUV.count;i++)
+    floorUV.setXY(i,floorUV.getX(i)*(right-left)/6.4,floorUV.getY(i)*(front-back)/6.4);
+  add('摄影棚地面',ground,[(left+right)/2,0,(back+front)/2],'#a29c92',
     {bitmap:paving,ground:true,pickable:false,sheen:.015,gloss:12}).rotation.x=-Math.PI/2;
+  const wallFinish={bitmap:plaster,pickable:false,sheen:.02};
+  add('灰泥后墙',new T.PlaneGeometry(right-left,ceiling),
+    [(left+right)/2,ceiling/2,back],'#8a8984',wallFinish);
+  function sidePanel(start,end,low,high) {
+    const panel=add('右侧窗墙',new T.PlaneGeometry(end-start,high-low),
+      [right,(low+high)/2,(start+end)/2],'#a09a8d',wallFinish);
+    panel.rotation.y=-Math.PI/2;
+  }
+  const windowStart=-1.7, windowEnd=8, sill=1.12, lintel=3.9;
+  sidePanel(back,windowStart,0,ceiling);
+  sidePanel(windowEnd,front,0,ceiling);
+  sidePanel(windowStart,windowEnd,0,sill);
+  sidePanel(windowStart,windowEnd,lintel,ceiling);
+  add('石质窗台',box(.22,.07,windowEnd-windowStart+.08),
+    [right-.075,sill,(windowStart+windowEnd)/2],'#a49985',wallFinish);
+
+  const frame={pickable:false,sheen:.12,gloss:40};
+  for(const h of [sill+.045,lintel-.025])
+    add('窗框横档',box(.08,.05,windowEnd-windowStart),
+      [right,h,(windowStart+windowEnd)/2],'#655f53',frame);
+  for(const z of [windowStart+.025,windowStart+2.25,windowEnd-.025])
+    add('窗框竖档',box(.08,lintel-sill-.07,.05),
+      [right,(sill+lintel)/2,z],'#655f53',frame);
 
   const baseMaterial={pickable:false,bitmap:plaster,sheen:.045,gloss:22};
   function plinth(w,h,d,x,z,tint) {
